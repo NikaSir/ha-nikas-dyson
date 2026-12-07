@@ -1,4 +1,4 @@
-const UI_VERSION = "1.0.3";
+const UI_VERSION = "1.0.4";
 const STATUS = {
   charging: ["Заряжается", "good"], charged_estimated: ["Заряжен · оценка", "good"],
   working: ["Работает", "good"], consuming: ["Активное потребление", "good"],
@@ -27,8 +27,29 @@ class NikaSDysonPanel extends HTMLElement {
     if(!TABS.some(([id])=>id===this._tab)) this._tab="state";
   }
   _save(key,value){try{localStorage.setItem(key,value)}catch(_) {}}
-  set hass(value){this._hass=value;if(this.isConnected && !this._loading && Date.now()-(this._lastAttempt||0)>=15000)this._load(false);}
-  set panel(value){this._panel=value;}
+  set hass(value){
+    this._hass=value;
+    this._updateHeaderTheme();
+    if(this.isConnected && !this._loading && Date.now()-(this._lastAttempt||0)>=15000)this._load(false);
+  }
+  set panel(value){
+    this._panel=value;
+    this._updateHeaderVersion();
+  }
+  _updateHeaderVersion(){
+    const versionLine=this.shadowRoot.querySelector(".title small");
+    if(!versionLine)return;
+    const integrationVersion=this._panel?.config?.integration_version;
+    const installed=typeof integrationVersion==="string" && integrationVersion.trim() ? integrationVersion.trim() : "—";
+    const text=`UI v${UI_VERSION} / ${installed}`;
+    if(versionLine.textContent!==text)versionLine.textContent=text;
+  }
+  _updateHeaderTheme(){
+    const button=this.shadowRoot.querySelector(".refresh");
+    if(!button)return;
+    const mode=this._hass?.themes?.darkMode ? "dark" : "light";
+    if(button.dataset.nikasColorMode!==mode)button.dataset.nikasColorMode=mode;
+  }
   connectedCallback(){
     if(!this._mounted)this._mount();
     this._boundaryCleanup?.();
@@ -50,10 +71,7 @@ class NikaSDysonPanel extends HTMLElement {
       :host{display:block;position:relative;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:var(--primary-background-color,#f4f6f8);color:var(--primary-text-color,#17191c);font-family:var(--paper-font-body1_-_font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif)}
       *{box-sizing:border-box} button{font:inherit;-webkit-tap-highlight-color:transparent}
       .shell{position:absolute;inset:0;display:grid;grid-template-rows:calc(60px + env(safe-area-inset-top,0px)) 52px minmax(0,1fr) calc(64px + env(safe-area-inset-bottom,0px));overflow:hidden}
-      header{padding:env(safe-area-inset-top,0px) calc(12px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px));display:grid;grid-template-columns:52px minmax(0,1fr) 52px;align-items:center;background:color-mix(in srgb,var(--primary-background-color,#f4f6f8) 97%,transparent);border-bottom:1px solid var(--divider-color,#dfe3e8);backdrop-filter:blur(18px) saturate(130%);z-index:10}
-      .side{width:44px;height:44px;border:1px solid color-mix(in srgb,var(--divider-color,#dfe3e8) 72%,transparent);border-radius:16px;background:var(--card-background-color,#fff);box-shadow:0 7px 20px rgba(23,45,76,.08);display:grid;place-items:center;color:var(--primary-text-color);cursor:pointer}.side.right{justify-self:end;color:var(--primary-color,#03a9d9)} .side ha-icon{--mdc-icon-size:25px}.side.spin ha-icon{animation:spin .7s linear infinite}.side.ok ha-icon{animation:pop .32s ease-out}
-      @keyframes spin{to{transform:rotate(360deg)}} @keyframes pop{50%{transform:scale(1.25)}}
-      .title{justify-self:center;width:min(360px,100%);height:52px;border:1px solid color-mix(in srgb,var(--primary-color,#03a9d9) 24%,var(--divider-color,#dfe3e8));border-radius:16px;background:color-mix(in srgb,var(--primary-color,#03a9d9) 5%,var(--card-background-color,#fff));box-shadow:0 5px 16px rgba(23,45,76,.06);display:grid;place-content:center;text-align:center;cursor:pointer}.title b{font-size:23px;font-weight:800;line-height:1.05}.title small{font-size:14px;color:var(--secondary-text-color,#68737d)}
+      @keyframes spin{to{transform:rotate(360deg)}}
       .peers{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;padding:6px 8px;background:var(--card-background-color,#fff);border-bottom:1px solid var(--divider-color,#dfe3e8);overflow:hidden}.peer{min-width:0;height:40px;padding:0 5px;border:1px solid var(--divider-color,#dfe3e8);border-radius:13px;background:var(--card-background-color,#fff);color:var(--primary-text-color);font-size:12px;font-weight:750;display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;overflow:hidden}.peer.active{border-color:color-mix(in srgb,var(--primary-color,#03a9d9) 50%,var(--divider-color));background:color-mix(in srgb,var(--primary-color,#03a9d9) 10%,var(--card-background-color));color:var(--primary-color,#03a9d9)}.lamp{width:9px;height:9px;flex:0 0 9px;border-radius:50%;background:#9aa0a6;box-shadow:0 0 0 3px color-mix(in srgb,#9aa0a6 17%,transparent)}.lamp.good{background:#32a852;box-shadow:0 0 0 3px color-mix(in srgb,#32a852 18%,transparent)}.lamp.warn{background:#e49b18;box-shadow:0 0 0 3px color-mix(in srgb,#e49b18 18%,transparent)}.lamp.bad{background:#d94141;box-shadow:0 0 0 3px color-mix(in srgb,#d94141 18%,transparent)}
       main{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.content{width:100%;max-width:1280px;margin:0 auto;padding:12px 12px 20px;display:grid;gap:12px}.card{border:1px solid var(--divider-color,#dfe3e8);border-radius:22px;background:var(--card-background-color,#fff);padding:16px;box-shadow:0 4px 15px rgba(23,45,76,.04)}
       .hero{display:grid;gap:10px;text-align:center}.hero-icon{width:76px;height:76px;border-radius:24px;margin:0 auto;display:grid;place-items:center;background:color-mix(in srgb,var(--primary-color,#03a9d9) 9%,var(--card-background-color));color:var(--primary-color,#03a9d9)}.hero-icon ha-icon{--mdc-icon-size:46px}.hero h2{margin:0;font-size:24px}.hero .status{font-size:20px;font-weight:800}.hero .status.good{color:#238a43}.hero .status.warn{color:#c27b08}.hero .status.bad{color:#c43131}.note{font-size:13px;line-height:1.35;color:var(--secondary-text-color,#68737d)}
@@ -61,17 +79,19 @@ class NikaSDysonPanel extends HTMLElement {
       .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--divider-color,#e5e7ea)}.row:last-child{border-bottom:0}.row .k{font-size:13px;color:var(--secondary-text-color)}.row .v{font-size:14px;font-weight:700;text-align:right;word-break:break-all}.session{padding:12px 0;border-bottom:1px solid var(--divider-color,#e5e7ea)}.session:last-child{border-bottom:0}.session b,.session span{display:block}.session span{font-size:13px;color:var(--secondary-text-color);margin-top:3px}
       footer{padding:6px calc(6px + env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) calc(6px + env(safe-area-inset-left,0px));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:var(--card-background-color,#fff);border-top:1px solid var(--divider-color,#dfe3e8);box-shadow:0 -5px 22px rgba(23,45,76,.08);z-index:10}.tab{height:52px;border:0;border-radius:16px;background:transparent;color:var(--secondary-text-color,#68737d);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700}.tab ha-icon{--mdc-icon-size:26px}.tab small{font-size:12px}.tab.active{color:var(--primary-color,#2186d7);background:color-mix(in srgb,var(--primary-color,#2186d7) 11%,transparent)}
       .empty{text-align:center;padding:25px 12px;color:var(--secondary-text-color)}
-      @media(min-width:600px){.content{padding-inline:16px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}} @media(min-width:1024px){.content{padding-inline:24px}} @media(max-width:420px){.peers{gap:3px;padding-inline:4px}.peer{font-size:10px;padding:0 2px}.lamp{width:7px;height:7px;flex-basis:7px}.title b{font-size:21px}.title small{font-size:13px}}
+      @media(min-width:600px){.content{padding-inline:16px}.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}} @media(min-width:1024px){.content{padding-inline:24px}} @media(max-width:420px){.peers{gap:3px;padding-inline:4px}.peer{font-size:10px;padding:0 2px}.lamp{width:7px;height:7px;flex-basis:7px}}
       ${nikasShellV2Styles()}
-      .refresh.spin ha-icon{animation:spin .7s linear infinite}.refresh.ok{color:#2e7d32}.refresh.error{color:#e53935}
-      @media(prefers-reduced-motion:reduce){.refresh ha-icon{animation:none!important}}
+      .refresh.spin ha-icon{animation:spin .9s linear infinite}.refresh.ok{color:#43a047}.refresh.error{color:#e53935}
+      @media(prefers-reduced-motion:reduce){.refresh.spin ha-icon{animation:none;opacity:.58}}
       .peers{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(68px,1.25fr);gap:4px;padding-inline:6px}
       .peer{font-size:11px;gap:4px}.peer span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
       .setup-action{min-height:44px;grid-column:1/-1;border:1px solid var(--divider-color);border-radius:15px;background:var(--card-background-color);color:var(--primary-color)}
-    </style><div class="shell nikas-shell nikas-shell--with-peer"><header class="nikas-shell__header"><button class="side menu nikas-shell__side-action" aria-label="Меню"><ha-icon icon="mdi:menu"></ha-icon></button><button class="title nikas-shell__title" aria-label="Вернуться на главную панель"><strong>Техника</strong><small>UI v${UI_VERSION}</small></button><button class="side right refresh nikas-shell__side-action nikas-shell__side-action--right" aria-label="Обновить"><ha-icon icon="mdi:refresh"></ha-icon></button></header><div class="peers nikas-shell__peer"></div><main class="nikas-shell__viewport viewport"><div class="nikas-shell__canvas canvas"><div class="content nikas-shell__content"><section class="card hero"><div class="hero-icon"><ha-icon class="device-icon" icon="mdi:power-plug-outline"></ha-icon></div><h2 class="device-name">Техника</h2><div class="status muted">Загрузка…</div><div class="note explanation">Получение данных Home Assistant</div></section><section class="view"></section></div></div></main><footer class="nikas-shell__tabs"></footer></div>`;
+    </style><div class="shell nikas-shell nikas-shell--with-peer"><header class="nikas-shell__header"><button class="side menu nikas-shell__side-action" aria-label="Меню"><ha-icon icon="mdi:menu"></ha-icon></button><button class="title nikas-shell__title" aria-label="Вернуться на главную панель"><strong>Техника</strong><small>UI v${UI_VERSION} / —</small></button><button class="side right refresh nikas-shell__side-action nikas-shell__side-action--right nikas-shell__side-action--refresh" aria-label="Обновить"><ha-icon icon="mdi:refresh"></ha-icon></button></header><div class="peers nikas-shell__peer"></div><main class="nikas-shell__viewport viewport"><div class="nikas-shell__canvas canvas"><div class="content nikas-shell__content"><section class="card hero"><div class="hero-icon"><ha-icon class="device-icon" icon="mdi:power-plug-outline"></ha-icon></div><h2 class="device-name">Техника</h2><div class="status muted">Загрузка…</div><div class="note explanation">Получение данных Home Assistant</div></section><section class="view"></section></div></div></main><footer class="nikas-shell__tabs"></footer></div>`;
     this.shadowRoot.querySelector(".menu").onclick=()=>this.dispatchEvent(new CustomEvent("hass-toggle-menu",{bubbles:true,composed:true}));
     this.shadowRoot.querySelector(".title").onclick=()=>this._navigate("/home/overview");
     this.shadowRoot.querySelector(".refresh").onclick=()=>this._load(true);
+    this._updateHeaderVersion();
+    this._updateHeaderTheme();
     this._renderTabs(); this._renderPeers();
   }
   _navigate(path){navigateNikasShell(path);}
@@ -79,6 +99,9 @@ class NikaSDysonPanel extends HTMLElement {
     const b=this.shadowRoot.querySelector(".refresh");if(!b)return;
     for(const name of ["spin","ok","error"])b.classList.toggle(name,name===({busy:"spin",success:"ok",error:"error"}[phase]));
     b.disabled=phase==="busy";b.setAttribute("aria-busy",String(phase==="busy"));
+    b.setAttribute("aria-label",{
+      idle:"Обновить",busy:"Обновление данных",success:"Запрос обновления выполнен",error:"Не удалось обновить данные",
+    }[phase]);
     b.querySelector("ha-icon").setAttribute("icon",phase==="success"?"mdi:check":phase==="error"?"mdi:alert-circle-outline":"mdi:refresh");
   }
   async _load(manual){

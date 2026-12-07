@@ -4,6 +4,9 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const root = path.resolve(__dirname, '..');
 const frontend = path.join(root, 'custom_components/nikas_dyson/frontend');
+const component = path.dirname(frontend);
+const integrationVersion = require(path.join(component, 'manifest.json')).version;
+const uiVersion = require(path.join(component, 'panel_manifest.json')).ui_version;
 
 (async () => {
   const browser = await chromium.launch({headless: true, ...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {})});
@@ -65,6 +68,52 @@ const frontend = path.join(root, 'custom_components/nikas_dyson/frontend');
       assert.equal(Math.round(boxes[0].height),60);assert.equal(Math.round(boxes[1].height),52);assert.equal(Math.round(boxes[3].height),64);
       assert.equal(Math.round(boxes[3].bottom),size.height);assert.ok(boxes[2].bottom<=boxes[3].top+1);
     }
+  });
+  await check('header shows complete shipped and installed versions at mobile and desktop widths', async page => {
+    const header = page.locator('nikas-dyson-panel .title');
+    const label = header.locator('small');
+    assert.equal(await label.textContent(), `UI v${uiVersion} / —`);
+    await page.evaluate(version => {
+      window.savedTitle = panel.shadowRoot.querySelector('.title');
+      panel.panel = {config: {integration_version: version}};
+      panel.style.setProperty('--paper-font-body1_-_font-family', 'DejaVu Sans');
+    }, integrationVersion);
+    assert.equal(await label.textContent(), `UI v${uiVersion} / ${integrationVersion}`);
+    await page.evaluate(() => { panel.panel = {config: {integration_version: '0.1.7-beta001'}}; });
+    for (const [width, height] of [[320,700], [359,780], [360,780], [430,932], [932,430], [768,1024], [1024,768], [1440,900]]) {
+      await page.setViewportSize({width, height});
+      const rect = await header.boundingBox();
+      assert.equal(rect.height, 52);
+      assert.ok(Math.abs(rect.x + rect.width / 2 - width / 2) <= 1);
+      assert.equal(await label.textContent(), `UI v${uiVersion} / 0.1.7-beta001`);
+      assert.ok(await label.evaluate(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length === 1 && range.getBoundingClientRect().width <= node.clientWidth + 1;
+      }), `version text overflows at ${width}px`);
+    }
+    assert.equal(await page.evaluate(() => savedTitle === panel.shadowRoot.querySelector('.title')), true);
+    await header.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(new URL(page.url()).pathname, '/home/overview');
+  });
+  await check('refresh uses the canonical themes and keeps its mounted button', async page => {
+    const refresh = page.locator('nikas-dyson-panel .refresh');
+    assert.equal(await refresh.evaluate(b => getComputedStyle(b).color), 'rgb(0, 0, 0)');
+    assert.equal(await refresh.evaluate(b => getComputedStyle(b).backgroundColor), 'rgb(255, 255, 255)');
+    await page.evaluate(() => {
+      window.savedRefresh = panel.shadowRoot.querySelector('.refresh');
+      panel.hass = {...panel._hass, themes: {darkMode: true}};
+    });
+    assert.equal(await refresh.evaluate(b => getComputedStyle(b).color), 'rgb(255, 255, 255)');
+    assert.equal(await page.evaluate(() => savedRefresh === panel.shadowRoot.querySelector('.refresh')), true);
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await refresh.click();
+    assert.equal(await refresh.getAttribute('aria-label'), 'Обновление данных');
+    assert.equal(await refresh.evaluate(b => getComputedStyle(b).color), 'rgb(255, 255, 255)');
+    assert.equal(await refresh.locator('ha-icon').evaluate(icon => getComputedStyle(icon).animationName), 'none');
+    await page.waitForFunction(() => savedRefresh.getAttribute('aria-label') === 'Запрос обновления выполнен');
+    assert.equal(await refresh.evaluate(b => getComputedStyle(b).color), 'rgb(67, 160, 71)');
   });
   await check('background polling does not cancel refresh result reset', async page => {
     await page.clock.install();await page.clock.pauseAt(new Date());

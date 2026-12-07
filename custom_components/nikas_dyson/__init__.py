@@ -8,6 +8,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.loader import IntegrationNotFound, async_get_integration
 
 from .const import DOMAIN, NAME, PANEL_PATH, UI_VERSION
 from .coordinator import MonitorCoordinator
@@ -32,12 +33,18 @@ async def async_setup_entry(hass, entry):
             websocket_api.async_register_command(hass, websocket_snapshot)
             domain_data["websocket_registered"] = True
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        try:
+            version = (await async_get_integration(hass, DOMAIN)).version
+            integration_version = str(version) if version is not None else None
+        except IntegrationNotFound:
+            integration_version = None
         await panel_custom.async_register_panel(
             hass=hass, frontend_url_path=PANEL_PATH, webcomponent_name="nikas-dyson-panel",
             sidebar_title="Техника", sidebar_icon="mdi:power-plug-outline",
             module_url=f"/nikas_dyson_static/nikas-dyson-panel.js?v={UI_VERSION}",
             embed_iframe=False, require_admin=False, handle_safe_area=True,
             config={"owner": DOMAIN, "entry_id": entry.entry_id, "ui_version": UI_VERSION,
+                    "integration_version": integration_version,
                     "parent_route": "/home/overview", "title": "Техника"},
         )
         domain_data["panel_owned"] = True
